@@ -147,7 +147,11 @@
       <input type="password" id="key" autocomplete="off" spellcheck="false">
       <p class="muted">New rides of 2 minutes or more then upload by themselves. Older ones have an upload button in the history. The key is stored on this computer only.</p>
     </div>
-    <p id="accountInfo"></p>
+    <div id="accountInfo">
+      <p id="accountName"></p>
+      <label><input type="checkbox" id="auto"> Upload new rides automatically</label>
+      <p class="muted">Rides of 2 minutes or more. Turn this off if your rides also reach Intervals.icu through Garmin Connect, or they show up twice. You can still upload single rides from the history.</p>
+    </div>
     <p id="accountError" class="bad" role="alert"></p>
     <div class="row"><button type="button" id="disconnect">Disconnect</button><span class="spacer"></span><button type="button" id="accountClose">Close</button><button id="accountGo" class="primary">Connect</button></div>
   </form>

@@ -87,7 +87,7 @@ export class History {
 }
 
 // ---------- Intervals.icu ----------
-export interface Account { connected: boolean; name?: string; since?: string }
+export interface Account { connected: boolean; name?: string; since?: string; auto?: boolean }
 
 async function ask<T>(path: string, init?: RequestInit): Promise<T> {
   let r: Response;
@@ -99,11 +99,12 @@ async function ask<T>(path: string, init?: RequestInit): Promise<T> {
 export const intervals = {
   status: () => ask<Account>(''),
   connect: (key: string) => ask<Account>('', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) }),
+  setAuto: (auto: boolean) => ask<Account>('', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ auto }) }),
   disconnect: () => ask<Account>('', { method: 'DELETE' }),
   upload: async (id: string) => (await ask<{ intervals: string | true }>(`/${id}`, { method: 'POST' })).intervals,
 };
 const SHORT = 120; // s; quick tests are not worth sending by themselves
 
-/** Whether to upload a ride without being asked: only those since connecting, and not yet there. */
+/** Whether to upload a ride without being asked: only if that is on, those since it was turned on, and not yet there. */
 export const isDue = (r: Summary, account: Account) =>
-  account.connected && !r.intervals && r.seconds >= SHORT && r.start >= account.since!;
+  account.connected && !!account.auto && !r.intervals && r.seconds >= SHORT && r.start >= account.since!;
