@@ -3,7 +3,7 @@
 Indoor cycling in the browser. Vibe Ride connects to a smart trainer over Bluetooth and runs structured workouts or real climbs on it.
 
 - **Workouts** are plain text, such as `5x (3m 110%, 2m 55%)`. You can also import `.zwo` files.
-- **Routes** come from `.gpx` files or a list of places. The trainer follows the slope, with virtual gears, and a simple map shows where you are. Eleven famous ones are included, such as Alpe d'Huez, Mont Ventoux, the Stelvio and the Sella Ronda.
+- **Routes** come from `.gpx` files or a list of places. The trainer follows the slope, with virtual gears, and a zoomable OpenStreetMap shows where you are. Eleven famous ones are included, such as Alpe d'Huez, Mont Ventoux, the Stelvio and the Sella Ronda.
 - **Devices:** a smart trainer, a power sensor such as power pedals, a heart rate sensor, and a Zwift Click for shifting.
 - **History** is saved on your computer. Export rides as `.fit` or `.tcx`, or upload them to [Intervals.icu](https://intervals.icu).
 
@@ -63,6 +63,8 @@ Brave turns Web Bluetooth off by default. Enable `brave://flags/#brave-web-bluet
 Rides are saved in the `rides` folder and your Intervals.icu key in `~/.config/vibe-ride`. Git ignores the first, and the second is outside the project.
 
 When you plan a route, the places you enter are sent to [Photon](https://photon.komoot.io) and to [BRouter](https://brouter.de) or [Valhalla](https://valhalla.github.io/valhalla/). If you import a track without elevation, its coordinates are sent to [Open-Meteo](https://open-meteo.com).
+
+The map of a route is loaded from [OpenStreetMap](https://www.openstreetmap.org) when you open the route or ride it, so its servers see which area you look at. Without internet, you still see the shape of the route.
 
 ## Licence
 
