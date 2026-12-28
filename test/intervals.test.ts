@@ -41,6 +41,16 @@ test('uploads each ride once and keeps the key private', async () => {
     const [status, answer] = await call('PUT', 'intervals', { key: 'goodkey123' });
     assert.equal(status, 200); assert.equal(answer.name, 'Rider'); assert.ok(!('key' in answer));
     assert.equal((await stat(file)).mode & 0o777, 0o600);
+    assert.equal(answer.auto, true);
+    assert.equal((await call('PATCH', 'intervals', { auto: 'no' }))[0], 400);
+    assert.deepEqual(await call('PATCH', 'intervals', { auto: false }), [200, { ...answer, auto: false }]);
+    assert.equal((await call('GET', 'intervals'))[1].auto, false);
+    await new Promise(r => setTimeout(r, 5));
+    const on = (await call('PATCH', 'intervals', { auto: true }))[1];
+    assert.ok(on.auto && on.since > answer.since); // rides from while it was off stay out
+    assert.deepEqual((await call('PATCH', 'intervals', { auto: true }))[1], on);
+    assert.equal((await stat(file)).mode & 0o777, 0o600);
+    await call('PATCH', 'intervals', { auto: false }); // uploading by hand still works
     failing = true;
     assert.equal((await call('POST', `intervals/${ride.id}`))[0], 502);
     failing = false;
@@ -56,8 +66,8 @@ test('uploads each ride once and keeps the key private', async () => {
 });
 
 test('only new, longer rides upload by themselves', () => {
-  const account = { connected: true, since: '2025-12-31T00:00:00.000Z' }, long = { ...ride, seconds: 600 };
-  assert.ok(isDue(long, account));
+  const account = { connected: true, auto: true, since: '2025-12-31T00:00:00.000Z' }, long = { ...ride, seconds: 600 };
+  assert.ok(isDue(long, account)); assert.ok(!isDue(long, { ...account, auto: false }));
   assert.ok(!isDue(ride, account)); assert.ok(!isDue({ ...long, intervals: 'i1' }, account));
   assert.ok(!isDue({ ...long, start: '2025-01-01T00:00:00.000Z' }, account)); assert.ok(!isDue(long, { connected: false }));
 });

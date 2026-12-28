@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { exportFIT } from './src/fit.ts';
 import type { RideFile } from './src/history.ts';
 
-interface Account { key: string; name: string; since: string }
+interface Account { key: string; name: string; since: string; auto?: boolean } // auto is missing in older files, which means on
 
 /** An error whose message is meant for the rider. */
 export class IntervalsError extends Error {}
@@ -20,7 +20,7 @@ export class Intervals {
   /** Everything but the key. */
   async status() {
     const a = await this.#account();
-    return a ? { connected: true, name: a.name, since: a.since } : { connected: false };
+    return a ? { connected: true, name: a.name, since: a.since, auto: a.auto ?? true } : { connected: false };
   }
 
   async #request(key: string, path: string, init: RequestInit = {}) {
@@ -38,6 +38,16 @@ export class Intervals {
   async connect(key: string) {
     const athlete = await this.#request(key, '');
     const account: Account = { key, name: String(athlete.name ?? athlete.id ?? 'your account'), since: new Date().toISOString() };
+    return this.#save(account);
+  }
+  /** Rides from while this was off may have arrived another way, such as through Garmin, so turning it on only covers new ones. */
+  async setAuto(auto: boolean) {
+    const account = await this.#account();
+    if (!account) throw new IntervalsError('Connect Intervals.icu first.');
+    if (auto && account.auto === false) account.since = new Date().toISOString();
+    return this.#save({ ...account, auto });
+  }
+  async #save(account: Account) {
     await mkdir(dirname(this.#file), { recursive: true });
     await writeFile(this.#file, JSON.stringify(account), { mode: 0o600 });
     await chmod(this.#file, 0o600); // the mode above only applies to new files

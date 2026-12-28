@@ -70,6 +70,10 @@ export function ridesHandler(folder: string, intervals = new Intervals()) {
         }
         if (req.method === 'GET') return reply(200, JSON.stringify(await intervals.status()));
         if (req.method === 'DELETE') return reply(200, JSON.stringify(await intervals.disconnect()));
+        if (req.method === 'PATCH') {
+          const { auto } = JSON.parse(await read(req));
+          return typeof auto === 'boolean' ? reply(200, JSON.stringify(await intervals.setAuto(auto))) : reply(400, '{}');
+        }
         if (req.method !== 'PUT') return reply(405, '{}');
         const { key } = JSON.parse(await read(req));
         if (typeof key !== 'string' || !/^[\x21-\x7e]{8,200}$/.test(key)) throw new IntervalsError('That does not look like an API key.');

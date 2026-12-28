@@ -609,7 +609,8 @@ function renderAccount() {
   $('intervals').textContent = account.connected ? 'Intervals.icu: connected' : 'Connect Intervals.icu';
   $('accountNew').hidden = $('accountGo').hidden = account.connected;
   $('disconnect').hidden = $('accountInfo').hidden = !account.connected;
-  $('accountInfo').textContent = `Connected as ${account.name}. New rides of 2 minutes or more upload by themselves.`;
+  $('accountName').textContent = `Connected as ${account.name}.`;
+  input('auto').checked = !!account.auto;
 }
 async function upload(id: string) {
   if (uploading.has(id)) return;
@@ -640,6 +641,12 @@ $('accountForm').onsubmit = async e => {
   try { account = await intervals.connect(key); input('key').value = ''; renderAccount(); }
   catch (err) { $('accountError').textContent = (err as Error).message; }
   button('accountGo').disabled = false;
+};
+$('auto').onchange = async () => {
+  $('accountError').textContent = ''; input('auto').disabled = true;
+  try { account = await intervals.setAuto(input('auto').checked); }
+  catch (err) { $('accountError').textContent = (err as Error).message; }
+  input('auto').disabled = false; renderAccount();
 };
 $('disconnect').onclick = async () => {
   try { account = await intervals.disconnect(); renderAccount(); }
