@@ -106,9 +106,11 @@ export function slopeAt(r: Route, d: number, stretch = 40): number {
   const a = clamp(d - stretch / 2, 0, routeLength(r) - stretch);
   return clamp((altitudeAt(r, a + stretch) - altitudeAt(r, a)) / stretch, -0.25, 0.25);
 }
-export function ascent(r: Route): number {
-  let up = 0, low = r.ele[0], high = low; // a climb ends, and counts, once it drops 2 m; smaller wiggles are noise
-  for (const e of r.ele) {
+/** Metres of climbing, on the whole route or between two distances. */
+export function ascent(r: Route, from = 0, to = routeLength(r)): number {
+  const ele = [altitudeAt(r, from), ...r.ele.slice(Math.floor(from / SPACING) + 1, Math.ceil(to / SPACING)), altitudeAt(r, to)];
+  let up = 0, low = ele[0], high = low; // a climb ends, and counts, once it drops 2 m; smaller wiggles are noise
+  for (const e of ele) {
     if (e > high) high = e;
     else if (high - e >= 2) { if (high - low >= 2) up += high - low; low = high = e; }
     if (e < low) low = high = e;
@@ -159,4 +161,30 @@ export class RouteRide {
       this.distance = Math.min(this.distance + this.speed * h, this.length);
     }
   }
+}
+
+const BANDS = [-0.04, -0.01, 0.02, 0.05, 0.08]; // slopes that separate steep descents from descents, flats and three kinds of climbs
+const band = (slope: number) => BANDS.filter(b => slope >= b).length;
+/**
+ * The power to expect on a slope, from how this ride went on similar ones: most riders push uphill and ease off downhill.
+ * Each kind of slope starts from the overall average and counts more the longer it was ridden. Expects one reading per second.
+ */
+export function powerBySlope(ridden: { slope: number; power: number }[]): (slope: number) => number {
+  const TRUST = 60; // s on a kind of slope until it counts as much as the overall average
+  const average = ridden.reduce((sum, r) => sum + r.power, 0) / (ridden.length || 1);
+  const sums = Array(BANDS.length + 1).fill(average * TRUST), counts = Array(BANDS.length + 1).fill(TRUST);
+  for (const { slope, power } of ridden) { sums[band(slope)] += power; counts[band(slope)]++; }
+  return slope => sums[band(slope)] / counts[band(slope)];
+}
+
+/** Seconds to the finish at the given power for each slope, or null if that would take over a day. */
+export function timeLeft(ride: RouteRide, power: (slope: number) => number): number | null {
+  const rest = new RouteRide(ride.route, ride.mass);
+  rest.distance = ride.distance; rest.speed = ride.speed;
+  let seconds = 0;
+  while (!rest.finished) {
+    if (++seconds > 86400) return null;
+    rest.advance(1, power(rest.slope));
+  }
+  return seconds;
 }

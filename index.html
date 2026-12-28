@@ -84,12 +84,14 @@
 
 <main id="ride" hidden>
   <p class="kind"><b id="nowKind"></b> <strong id="rideName"></strong></p>
-  <div class="numbers">
-    <div><b id="power">–</b><span>Power, W</span></div>
+  <div id="numbers">
+    <div><b id="power">–</b><span>Power, W</span><small id="powerMean"></small></div>
+    <div id="speedBox"><b id="speed">–</b><span>Speed, km/h</span><small id="speedMean"></small></div>
     <div class="target"><b id="target">–</b><span id="bias">Target, W</span></div>
-    <div><b id="cadence">–</b><span>Cadence, rpm</span></div>
-    <div id="heartBox" hidden><b id="bpm">–</b><span>Heart rate, bpm</span></div>
+    <div><b id="cadence">–</b><span>Cadence, rpm</span><small id="cadenceMean"></small></div>
+    <div id="heartBox" hidden><b id="bpm">–</b><span>Heart rate, bpm</span><small id="heartMean"></small></div>
     <div><b id="remaining">–</b><span id="remainingLabel">Left in block</span></div>
+    <div><b id="burned">–</b><span title="An estimate from your power, without what your body burns at rest">Burned, kcal</span><small id="burnedMean"></small></div>
   </div>
   <p id="next"></p>
   <div id="course">
@@ -103,6 +105,7 @@
         <figcaption><span id="heartTitle" class="title"></span></figcaption>
         <div class="plot"><div class="grid"></div><svg preserveAspectRatio="none" aria-hidden="true"><path class="value"/></svg></div>
       </figure>
+      <div id="axis" class="axis" aria-hidden="true"></div>
     </div>
     <div id="mapBox" hidden><div id="map" class="map" role="region" aria-label="Map of the route with your position"></div></div>
   </div>

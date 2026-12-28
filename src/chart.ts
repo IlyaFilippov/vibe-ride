@@ -27,6 +27,15 @@ export function ticks(low: number, high: number): number[] {
 export const gridLines = (low: number, high: number, y: (v: number) => number) =>
   ticks(low, high).map(v => `<b style="--y:${y(v).toFixed(1)}%"></b><span style="--y:${y(v).toFixed(1)}%">${v}</span>`).join('');
 
+/** Round times in seconds up to the end, at most eight. */
+export function timeTicks(seconds: number): number[] {
+  const step = [10, 30, 60, 120, 300, 600, 1200, 1800, 3600].find(s => seconds / s < 9) ?? Math.ceil(seconds / 8 / 3600) * 3600;
+  return Array.from({ length: Math.floor(seconds / step) }, (_, i) => (i + 1) * step);
+}
+/** Small labelled ticks for below the lowest graph. */
+export const timeAxis = (seconds: number, time: (s: number) => string) =>
+  timeTicks(seconds).map(s => `<b style="--x:${(s / seconds * 100).toFixed(2)}%"></b><span style="--x:${(s / seconds * 100).toFixed(2)}%">${time(s)}</span>`).join('');
+
 /** Charts below each other on one time axis, with a shared crosshair. */
 export function drawCharts(box: HTMLElement, samples: Sample[], charts: Chart[], time: (s: number) => string) {
   const parts = charts.map(({ label, unit, color, fromZero, value, target }) => {
@@ -55,7 +64,9 @@ export function drawCharts(box: HTMLElement, samples: Sample[], charts: Chart[],
       return `${v === null ? '–' : Math.round(v)} ${unit}${t != null ? ` · target ${Math.round(t)}` : ''} at ${time(at * samples.length)}`;
     } };
   }).filter(p => p !== null);
-  box.replaceChildren(...parts.map(p => p.figure));
+  const axis = document.createElement('div');
+  axis.className = 'axis'; axis.ariaHidden = 'true'; axis.innerHTML = timeAxis(samples.length, time);
+  box.replaceChildren(...parts.map(p => p.figure), axis);
   box.onpointermove = e => {
     const area = box.querySelector('.plot')?.getBoundingClientRect();
     if (!area) return;
