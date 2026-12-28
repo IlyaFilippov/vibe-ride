@@ -304,13 +304,13 @@ export function simulated() {
     const noise = (Math.random() - 0.5) * 8;
     let cadence = 88 + (Math.random() - 0.5) * 4;
     if (trainer.slope === null) power += (trainer.target - power) * 0.25;
-    else { // a rider holding 200 W on an 84 kg bike and body, 40-tooth chainring
+    else { // a rider holding 200 W on an 87 kg bike and body, 32-tooth chainring
       power += (200 - power) * 0.25;
       for (let i = 0; i < 10; i++) {
-        const resist = 84 * 9.81 * (trainer.slope + TRAINER_CRR) + TRAINER_DRAG / 2 * speed ** 2;
-        speed = Math.min(Math.max(speed + (power / Math.max(speed, 0.5) - resist) / 84 * 0.05, 0.3), 30);
+        const resist = 87 * 9.81 * (trainer.slope + TRAINER_CRR) + TRAINER_DRAG / 2 * speed ** 2;
+        speed = Math.min(Math.max(speed + (power / Math.max(speed, 0.5) - resist) / 87 * 0.05, 0.3), 30);
       }
-      cadence = speed / WHEEL / (40 / COG) * 60;
+      cadence = speed / WHEEL / (32 / COG) * 60;
     }
     trainer.report({ power: Math.max(0, power + noise / 2), cadence, speed });
     bpm += (80 + power * 0.35 - bpm) * 0.02; // follows the effort slowly, as a heart does
