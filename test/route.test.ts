@@ -73,3 +73,23 @@ test('decodes route shapes', () => {
   assert.deepEqual(decodeShape('_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI'), // Google's reference line, at six decimals
     [{ lat: 38.5, lon: -120.2 }, { lat: 40.7, lon: -120.95 }, { lat: 43.252, lon: -126.453 }]);
 });
+
+test('keeps a small track that still puts the rider in the right place', () => {
+  const points = Array.from({ length: 3000 }, (_, i) => // a winding loop of about 60 km
+    ({ lat: 46.5 + 0.08 * Math.sin(i / 477) + 0.004 * Math.sin(i / 25), lon: 11.8 + 0.12 * Math.cos(i / 477), ele: 0 }));
+  const track = r.buildTrack(points), all = r.distances(points), { width, height } = r.trackBounds(track);
+  assert.ok(track.length < 1000, `${track.length} points`);
+  const metres = Math.PI / 180 * 6371000;
+  points.forEach((p, i) => near(r.trackUntil(track, all[i]).at(-1)![1], (p.lat - points[0].lat) * metres, Math.max(width, height) / 1000 + 3)); // 3 m for rounding
+});
+
+test('finds places on the track, also on the way back and past the ends', () => {
+  const north = (m: number) => ({ lat: m / 111194.93, lon: 6, ele: 0 });
+  const track = r.buildTrack([north(0), north(500), north(1000), north(0)]);
+  assert.deepEqual(track, [[0, 0, 0], [1000, 0, 1000], [2000, 0, 0]]);
+  assert.deepEqual(r.trackUntil(track, 1250), [[0, 0], [0, 1000], [0, 750]]);
+  assert.deepEqual(r.trackUntil(track, 0).at(-1), [0, 0]);
+  assert.deepEqual(r.trackUntil(track, 9999).at(-1), [0, 0]);
+  const east = r.buildTrack([{ lat: 0, lon: 179.99, ele: 0 }, { lat: 0, lon: -179.99, ele: 0 }]); // across the date line
+  near(east[1][1], 2224, 1);
+});
