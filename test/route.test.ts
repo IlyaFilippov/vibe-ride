@@ -113,3 +113,40 @@ test('included routes are complete, rideable and credited', () => {
     assert.match(via, /© OpenStreetMap contributors, heights /, id);
   }
 });
+
+test('climbing splits into done and to go', () => {
+  const route = ramp(0.08, 2000);
+  near(r.ascent(route, 0, 1000), 80, 2);
+  near(r.ascent(route, 1000), 80, 2);
+  near(r.ascent(route, 505, 1505), 80, 0.5);
+  assert.equal(r.ascent(route, 700, 700), 0);
+  assert.equal(r.ascent(route, 0, r.routeLength(route)), r.ascent(route));
+});
+test('the time left matches riding on at that power', () => {
+  const ride = new r.RouteRide(ramp(0.05, 5000), 84);
+  ride.advance(60, 200);
+  const left = r.timeLeft(ride, () => 200)!, before = ride.distance;
+  assert.equal(ride.distance, before); // only looks ahead
+  ride.advance(left - 1, 200); assert.ok(!ride.finished);
+  ride.advance(1, 200); assert.ok(ride.finished);
+  assert.equal(r.timeLeft(ride, () => 200), 0);
+  assert.equal(r.timeLeft(new r.RouteRide(ramp(0.05, 5000), 84), () => 0), null);
+});
+test('the time left learns the power on each slope', () => {
+  // Two equal hills, ridden hard uphill and almost coasting downhill.
+  const hills = r.buildRoute(Array.from({ length: 401 }, (_, i) => ({ lat: i * 50 / 111194.93, lon: 0, ele: 100 + 350 * (1 - Math.abs(i % 200 - 100) / 100) })));
+  const rider = (slope: number) => slope > 0 ? 260 : 20;
+  const ride = new r.RouteRide(hills, 84), ridden: { slope: number; power: number }[] = [];
+  let seconds = 0, guess = 0, plain = 0;
+  while (!ride.finished) {
+    if (!guess && ride.distance >= 10000) {
+      const average = ridden.reduce((sum, s) => sum + s.power, 0) / ridden.length;
+      guess = seconds + r.timeLeft(ride, r.powerBySlope(ridden))!; plain = seconds + r.timeLeft(ride, () => average)!;
+    }
+    const slope = ride.slope, power = rider(slope);
+    ride.advance(1, power); ridden.push({ slope, power }); seconds++;
+  }
+  near(guess, seconds, 60);
+  assert.ok(Math.abs(guess - seconds) < Math.abs(plain - seconds) / 2);
+  near(r.powerBySlope([{ slope: 0.06, power: 200 }])(-0.05), 200, 0.001); // not ridden yet: the average
+});

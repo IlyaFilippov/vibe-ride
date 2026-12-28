@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { linePath, smooth, ticks } from '../src/chart.ts';
+import { linePath, smooth, ticks, timeTicks } from '../src/chart.ts';
 import { profile } from '../src/picture.ts';
 import { rideFile } from '../src/history.ts';
 
@@ -24,6 +24,14 @@ test('graph lines sit at a few round values', () => {
   assert.deepEqual(ticks(101, 199), [125, 150, 175]);
   assert.deepEqual(ticks(1525, 2239.4), [1750, 2000]);
   for (let low = 40; low < 200; low++) for (let span = 20; span < 160; span++) assert.ok(ticks(low, low + span).length >= 1);
+});
+test('time ticks are round and few', () => {
+  const minutes = (m: number) => timeTicks(m * 60).map(s => s / 60);
+  assert.deepEqual(minutes(60), [10, 20, 30, 40, 50, 60]);
+  assert.deepEqual(minutes(125), [20, 40, 60, 80, 100, 120]);
+  assert.deepEqual(minutes(5), [1, 2, 3, 4, 5]);
+  assert.deepEqual(timeTicks(3), []);
+  for (let s = 60; s < 24 * 3600; s += 7) assert.ok(timeTicks(s).length >= 2 && timeTicks(s).length <= 8, `${s}`);
 });
 test('the altitude profile is even in distance, also with stops', () => {
   const at = (distance: number, altitude: number, i: number) => ({ t: i * 1000, power: 1, cadence: 1, distance, altitude });

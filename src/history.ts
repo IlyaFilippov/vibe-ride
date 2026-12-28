@@ -13,6 +13,10 @@ export interface RideFile extends Summary { samples: Sample[] }
 /** Estimated energy burned by riding, in kcal, without what the body uses at rest: roughly 24% of it reaches the pedals. */
 export const burned = (kJ: number) => Math.round(kJ / 4.184 / .24);
 
+/** Averages over a ride. Coasting and missing readings do not count towards cadence and heart rate. */
+export const averages = (samples: Sample[]) => ({
+  power: mean(samples.map(s => s.power)), cadence: mean(samples.flatMap(s => s.cadence || [])), heart: mean(samples.flatMap(s => s.heart || [])),
+});
 const mean = (v: number[]) => v.length ? Math.round(v.reduce((a, b) => a + b) / v.length) : null;
 const max = (v: number[]) => v.length ? v.reduce((a, b) => Math.max(a, b)) : null;
 
@@ -20,12 +24,12 @@ const max = (v: number[]) => v.length ? v.reduce((a, b) => Math.max(a, b)) : nul
 export function rideFile(name: string, ftp: number, samples: Sample[]): RideFile {
   const d = new Date(samples[0].t), pad = (n: number) => String(n).padStart(2, '0');
   const power = samples.map(s => s.power), heart = samples.flatMap(s => s.heart || []);
-  const route = samples[0].distance !== undefined;
+  const average = averages(samples), route = samples[0].distance !== undefined;
   return {
     id: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`,
     kind: route ? 'route' : 'workout', name, start: d.toISOString(), ftp,
-    seconds: samples.length, power: mean(power)!, maxPower: max(power)!, work: Math.round(power.reduce((a, b) => a + b) / 1000),
-    cadence: mean(samples.flatMap(s => s.cadence || [])), heart: mean(heart), maxHeart: max(heart),
+    seconds: samples.length, power: average.power!, maxPower: max(power)!, work: Math.round(power.reduce((a, b) => a + b) / 1000),
+    cadence: average.cadence, heart: average.heart, maxHeart: max(heart),
     ...(route && {
       distance: Math.round(samples.at(-1)!.distance!),
       climbed: Math.round(samples.reduce((sum, s, i) => sum + (i ? Math.max(0, s.altitude! - samples[i - 1].altitude!) : 0), 0)),

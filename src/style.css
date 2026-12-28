@@ -54,6 +54,9 @@ figcaption { display: flex; justify-content: space-between; gap: 10px; font-size
 .grid b { position: absolute; left: 0; right: 0; top: var(--y); border-top: 1px solid var(--line); } .plot svg { position: relative; }
 .plot .grid span { top: clamp(8px, var(--y), 100% - 8px); translate: 0 -50%; z-index: 1; }
 .plot i { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--text); pointer-events: none; }
+.axis { position: relative; height: 20px; margin: -14px 1px 0; flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.axis b { position: absolute; left: var(--x); height: 5px; border-left: 1px solid; }
+.axis span { position: absolute; top: 5px; width: 44px; left: clamp(0px, var(--x) - 22px, 100% - 44px); text-align: center; }
 #editor { padding: 18px 24px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 #name { flex: 1; min-width: 160px; font-size: 20px; font-weight: 600; }
 #editor p { margin: 0; } .muted, #via, #summary, .help, #next, #clock { color: var(--muted); }
@@ -84,12 +87,10 @@ dialog::backdrop { background: #0007; }
 #mapBox { flex: 0 0 32%; position: relative; } #mapBox .map { position: absolute; inset: 0; height: 100%; } /* as high as the graphs */
 #ride { padding: 18px 28px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
 #ride p { margin: 0; font-size: 18px; }
-.numbers { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; gap: 12px; }
-.numbers div { display: flex; flex-direction: column; }
-.numbers b { font-size: clamp(48px, 10vw, 150px); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
-.numbers span { color: var(--muted); font-size: 17px; }
-.numbers:has(#heartBox:not([hidden])) { grid-template-columns: repeat(5, 1fr); }
-.numbers:has(#heartBox:not([hidden])) b { font-size: clamp(44px, 7.5vw, 130px); }
+#numbers { --size: calc(31vw / var(--count, 6)); flex: 1; display: grid; grid-template-columns: repeat(var(--count, 6), minmax(0, 1fr)); align-content: center; gap: 12px; }
+#numbers div { display: flex; flex-direction: column; }
+#numbers b { font-size: clamp(36px, var(--size), 130px); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+#numbers span, #numbers small { color: var(--muted); font-size: 17px; } #numbers small { font-size: 14px; font-variant-numeric: tabular-nums; }
 .target b { color: var(--accent); }
 #ride .graph { height: 24vh; min-height: 120px; }
 .live .plot { height: 12vh; min-height: 80px; } .live .plot span { left: auto; right: 6px; }
@@ -97,11 +98,11 @@ dialog::backdrop { background: #0007; }
 #ride:has(#powerChart:not([hidden])) .graph { height: 16vh; min-height: 90px; } /* leaves room for both graphs on routes */
 #ride:has(#powerChart:not([hidden])) .plot { height: 8vh; min-height: 56px; }
 .controls button { padding: 11px 20px; font-size: 17px; }
+@media (max-height: 760px) { #ride { gap: 8px; padding-block: 12px; } } /* keeps the buttons in view */
 @media (max-width: 760px) {
   #library { display: flex; flex-direction: column; overflow: auto; }
   nav { border-right: 0; border-bottom: 1px solid var(--line); } #list { max-height: 170px; flex: none; }
   nav, #editor, #detail { flex: none; } #editor, #detail { overflow: visible; }
   #course { flex-direction: column; } #mapBox { flex: none; height: 220px; }
-  .numbers, .numbers:has(#heartBox:not([hidden])) { grid-template-columns: 1fr 1fr; }
-  .numbers b, .numbers:has(#heartBox:not([hidden])) b { font-size: 19vw; }
+  #numbers { grid-template-columns: repeat(3, minmax(0, 1fr)); --size: 11vw; } #numbers span { font-size: 14px; }
 }

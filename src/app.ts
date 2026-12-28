@@ -1,11 +1,11 @@
 import { parseWorkout, convertZWO, totalDuration, stepWatts, formatStep, Engine, PowerMatch, exportTCX, type Sample, type Step } from './core.ts';
 import { exportFIT } from './fit.ts';
-import { drawCharts, gridLines, linePath, powerWindow, slopeColor, smooth, zoneColor } from './chart.ts';
+import { drawCharts, gridLines, linePath, powerWindow, slopeColor, smooth, timeAxis, zoneColor } from './chart.ts';
 import { routeMap } from './map.ts';
 import { drawPicture } from './picture.ts';
-import { burned, History, intervals, isDue, rideFile, type Account, type Kind, type RideFile, type Summary } from './history.ts';
+import { averages, burned, History, intervals, isDue, rideFile, type Account, type Kind, type RideFile, type Summary } from './history.ts';
 import { Trainer, PowerSensor, Shifter, HeartSensor, simulated } from './devices.ts';
-import { altitudeAt, ascent, buildRoute, COG, GEARS, parseGPX, routeLength, RouteRide, slopeAt, trainerSlope, WHEEL, type Point, type Route } from './route.ts';
+import { altitudeAt, ascent, buildRoute, COG, GEARS, parseGPX, routeLength, RouteRide, powerBySlope, slopeAt, timeLeft, trainerSlope, WHEEL, type Point, type Route } from './route.ts';
 import { LIBRARY } from './library.ts';
 import { addElevation, planRoute } from './routing.ts';
 import './style.css';
@@ -17,7 +17,7 @@ interface Ride {
   engine: Engine | RouteRide; match: PowerMatch; paused: boolean;
   last: number; sent: number | null; sentAt: number; recordedAt: number;
   samples: Sample[]; trace: [number, number][]; heartTrace: [number, number | null][]; recent: number[];
-  startAt: number;
+  startAt: number; left: number | null; // s to the finish of a route, estimated
   y: (watts: number) => number; line: SVGElement; now: SVGElement;
 }
 
@@ -65,6 +65,10 @@ const time = (s: number) => {
   s = Math.max(0, Math.round(s));
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+};
+const roughly = (s: number) => {
+  const m = Math.round(s / 60), h = Math.floor(m / 60);
+  return m < 1 ? 'less than 1 min' : `about ${h ? `${h} h ` : ''}${m % 60 || !h ? `${m % 60} min` : ''}`.trim();
 };
 const tryParse = (text: string) => {
   try { return { steps: parseWorkout(text), error: '' }; }
@@ -350,20 +354,21 @@ $('start').onclick = () => {
   ride = {
     name: current.name || 'Untitled', ftp: settings.ftp,
     engine: route ? new RouteRide(route, settings.mass, (+input('startAt').value || 0) * 1000) : new Engine(steps, settings.ftp), match: new PowerMatch(), paused: false,
-    last: performance.now(), sent: null, sentAt: 0, samples: [], trace: [], heartTrace: [], recent: [], recordedAt: 0, startAt: 0,
+    last: performance.now(), sent: null, sentAt: 0, samples: [], trace: [], heartTrace: [], recent: [], recordedAt: 0, startAt: 0, left: null,
     y: route ? (drawRoute(graph('graph'), route), () => 0) : drawWorkout(graph('graph'), steps, settings.ftp),
     line: svg('polyline', { class: 'actual' }),
     now: svg('line', { class: 'now', y1: 0, y2: 100 }),
   };
   if (ride.engine instanceof RouteRide) ride.startAt = ride.engine.distance;
   $('graph').append(ride.line, ride.now);
-  $('powerChart').hidden = $('heartChart').hidden = true;
+  $('powerChart').hidden = $('heartChart').hidden = true; $('axis').replaceChildren();
   $('heartTitle').textContent = route ? 'Heart rate since the start, bpm' : 'Heart rate, bpm';
   $('rideName').textContent = current.name; badge('nowKind', kindOf(current));
   $('back').hidden = $('skip').hidden = !!route;
   $('easier').textContent = route ? 'Easier gear' : '−5%';
   $('harder').textContent = route ? 'Harder gear' : '+5%';
   $('library').hidden = true; $('ride').hidden = false; input('ftp').disabled = true;
+  $('speedBox').hidden = !route;
   $('mapBox').hidden = !route?.path;
   if (route?.path) { mapIn('map').show(route.path); mapIn('map').showAll(); }
   notice(''); setPaused(false); trainer.start(); keepAwake(); tick();
@@ -403,6 +408,11 @@ function tick() {
         ...(engine instanceof Engine && engine.target !== null && { target: Math.round(engine.target) }) });
       if (engine instanceof Engine) ride.trace.push([engine.elapsed, power ?? 0]);
       ride.heartTrace.push([engine instanceof RouteRide ? ride.samples.length : engine.elapsed, heart.heart]);
+      // Simulates the rest of the route, with the power of this ride on similar slopes.
+      if (engine instanceof RouteRide && ride.samples.length >= 30 && ride.samples.length % 10 === 0) {
+        const { startAt } = ride;
+        ride.left = timeLeft(engine, powerBySlope(ride.samples.map(s => ({ slope: slopeAt(engine.route, startAt + s.distance!), power: s.power }))));
+      }
       renderLive(ride);
       if (ride.samples.length % 10 === 0) keep(ride);
     }
@@ -434,15 +444,24 @@ function renderRide(ride: Ride, power: number | null, cadence: number | null) {
   $('cadence').textContent = String(cadence === null ? '–' : Math.round(cadence));
   $('heartBox').hidden = heart.status === 'off' || heart.status === 'waiting';
   $('bpm').textContent = String(heart.heart ?? '–');
+  const seconds = ride.samples.length, average = averages(ride.samples), work = ride.samples.reduce((sum, s) => sum + s.power, 0) / 1000;
+  const mean = (id: string, value: number | string | null) => { $(id).textContent = value === null ? '' : `Average ${value}`; };
+  mean('powerMean', average.power); mean('cadenceMean', average.cadence); mean('heartMean', average.heart);
+  $('burned').textContent = String(burned(work)); mean('burnedMean', seconds ? `${burned(work / seconds * 3600)}/h` : null);
+  $('numbers').style.setProperty('--count', String($('numbers').querySelectorAll(':scope > :not([hidden])').length));
   if (engine instanceof RouteRide) {
     $('target').textContent = percent(engine.slope);
     $('bias').textContent = 'Slope, %';
     $('remaining').textContent = String(engine.gear + 1);
     $('remainingLabel').textContent = `Gear of ${GEARS.length}`;
+    $('speed').textContent = (ride.paused ? 0 : engine.speed * 3.6).toFixed(1);
+    mean('speedMean', seconds ? ((engine.distance - ride.startAt) / seconds * 3.6).toFixed(1) : null);
     const left = engine.length - engine.distance, ahead = Math.min(500, left);
     $('next').textContent = ride.paused ? 'Paused' : ahead < 100 ? 'Almost there'
-      : `${(engine.speed * 3.6).toFixed(1)} km/h · next ${Math.round(ahead)} m average ${percent(slopeAt(engine.route, engine.distance + ahead / 2, ahead))}%`;
-    $('clock').textContent = `${km(engine.distance)} of ${km(engine.length)} · ${Math.round(engine.altitude)} m altitude · ${time(ride.samples.length)}`;
+      : `Next ${Math.round(ahead)} m average ${percent(slopeAt(engine.route, engine.distance + ahead / 2, ahead))}%`;
+    const climbed = Math.round(ascent(engine.route, ride.startAt, engine.distance)), climb = Math.round(ascent(engine.route, ride.startAt));
+    $('clock').textContent = [`${km(engine.distance)} of ${km(engine.length)}`, `${Math.round(engine.altitude)} m altitude`, `${climbed} m climbed, ${climb - climbed} m to go`,
+      `${time(seconds)} ridden${ride.left === null ? '' : `, ${roughly(ride.left)} to go`}`].join(' · ');
     ride.now.setAttribute('x1', String(engine.distance)); ride.now.setAttribute('x2', String(engine.distance));
     if (engine.route.path) mapIn('map').move(engine.distance);
     return;
@@ -467,6 +486,7 @@ function renderLive({ engine, heartTrace, samples }: Ride) {
   const watts = route ? smooth(samples.map(s => s.power), powerWindow(samples.length)) : [];
   drawLive('powerChart', watts.map((w, i) => [i + 1, w]), width, true);
   drawLive('heartChart', heartTrace, width);
+  $('axis').innerHTML = timeAxis(width, time);
 }
 function drawLive(id: string, trace: [number, number | null][], width: number, fromZero = false) {
   const path = linePath(trace, fromZero), part = (s: string) => $(id).querySelector(s)!;
