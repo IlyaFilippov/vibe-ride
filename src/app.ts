@@ -34,10 +34,18 @@ const save = (key: string, value: unknown) => {
   catch { notice('This browser could not save your changes.'); return false; }
 };
 const newId = () => crypto.randomUUID();
-const settings = { ftp: 215, match: true, mass: 84, ring: 40, ...load('settings', {}) };
+const settings = { ftp: 215, match: true, mass: 87, ring: 32, ...load('settings', {}) };
 if (!load('ftp215', false)) { // moves browsers off the old default of 200 once, so a later choice of 200 sticks
   if (settings.ftp === 200) settings.ftp = 215;
   if (save('settings', settings)) save('ftp215', true);
+}
+if (!load('ring32', false)) { // the default was 40; move a saved 40 along once
+  if (settings.ring === 40) settings.ring = 32;
+  if (save('settings', settings)) save('ring32', true);
+}
+if (!load('mass87', false)) { // the default was 84; move a saved 84 along once
+  if (settings.mass === 84) settings.mass = 87;
+  if (save('settings', settings)) save('mass87', true);
 }
 let workouts: Workout[] = load<Workout[] | null>('workouts', null) ?? [
   { id: newId(), name: 'Sweet spot 3×10', text: '10m 50-75%\n3x (10m 90%, 4m 55%)\n8m 60-40%\n' },
