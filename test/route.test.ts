@@ -79,21 +79,24 @@ test('decodes route shapes', () => {
 test('keeps a small track that still puts the rider in the right place', () => {
   const points = Array.from({ length: 3000 }, (_, i) => // a winding loop of about 60 km
     ({ lat: 46.5 + 0.08 * Math.sin(i / 477) + 0.004 * Math.sin(i / 25), lon: 11.8 + 0.12 * Math.cos(i / 477), ele: 0 }));
-  const track = r.buildTrack(points), all = r.distances(points), { width, height } = r.trackBounds(track);
+  const track = r.buildTrack(points), all = r.distances(points);
   assert.ok(track.length < 1000, `${track.length} points`);
-  const metres = Math.PI / 180 * 6371000;
-  points.forEach((p, i) => near(r.trackUntil(track, all[i]).at(-1)![1], (p.lat - points[0].lat) * metres, Math.max(width, height) / 1000 + 3)); // 3 m for rounding
+  points.forEach((p, i) => { // 3 m, and 2 m for rounding
+    const [lat, lon] = r.trackUntil(track, all[i]).at(-1)!;
+    near(r.distances([p, { lat, lon, ele: 0 }])[1], 0, 5);
+  });
 });
 
 test('finds places on the track, also on the way back and past the ends', () => {
-  const north = (m: number) => ({ lat: m / 111194.93, lon: 6, ele: 0 });
-  const track = r.buildTrack([north(0), north(500), north(1000), north(0)]);
-  assert.deepEqual(track, [[0, 0, 0], [1000, 0, 1000], [2000, 0, 0]]);
-  assert.deepEqual(r.trackUntil(track, 1250), [[0, 0], [0, 1000], [0, 750]]);
-  assert.deepEqual(r.trackUntil(track, 0).at(-1), [0, 0]);
-  assert.deepEqual(r.trackUntil(track, 9999).at(-1), [0, 0]);
-  const east = r.buildTrack([{ lat: 0, lon: 179.99, ele: 0 }, { lat: 0, lon: -179.99, ele: 0 }]); // across the date line
-  near(east[1][1], 2224, 1);
+  const place = (lat: number) => ({ lat, lon: 6, ele: 0 });
+  const track = r.buildTrack([place(0), place(0.005), place(0.01), place(0)]);
+  assert.deepEqual(track, [[0, 0, 6], [1112, 0.01, 6], [2224, 0, 6]]);
+  const back = r.trackUntil(track, 1390);
+  assert.deepEqual(back.slice(0, 2), [[0, 6], [0.01, 6]]); near(back[2][0], 0.0075, 1e-9);
+  assert.deepEqual(r.trackUntil(track, 0).at(-1), [0, 6]);
+  assert.deepEqual(r.trackUntil(track, 9999).at(-1), [0, 6]);
+  const east = r.buildTrack([{ lat: 0, lon: 179.99, ele: 0 }, { lat: 0, lon: -179.99, ele: 0 }]);
+  near(east[1][2], 180.01, 1e-5); // across the date line
 });
 
 test('included routes are complete, rideable and credited', () => {
@@ -103,8 +106,8 @@ test('included routes are complete, rideable and credited', () => {
     const xml = readFileSync(new URL(`${id}.gpx`, folder), 'utf8'), { name, points } = r.parseGPX(xml), route = r.buildRoute(points);
     assert.ok(name && points.every(p => p.ele !== null), id);
     assert.ok(r.ascent(route) > 600, id);
-    assert.ok(route.track!.length > 50, `${id} has no map`);
-    near(route.track!.at(-1)![0], r.routeLength(route), 21);
+    assert.ok(route.path!.length > 50, `${id} has no map`);
+    near(route.path!.at(-1)![0], r.routeLength(route), 21);
     for (let d = 0; d < r.routeLength(route); d += 50) assert.ok(Math.abs(r.slopeAt(route, d, 100)) < 0.24, `${id} at ${d} m`);
     assert.match(xml, /OpenStreetMap contributors, ODbL[\s\S]*Heights: /, id);
     assert.match(via, /© OpenStreetMap contributors, heights /, id);

@@ -1,10 +1,10 @@
 // Real-world routes: GPX import, elevation profile, riding physics and virtual gears. No DOM or network.
 
 export interface Point { lat: number; lon: number; ele: number | null }
-/** Distance along the route, then metres east and north of the start. */
-export type TrackPoint = [d: number, x: number, y: number];
-/** Elevation in metres, sampled every SPACING metres along the route. Routes saved by older versions have no track. */
-export interface Route { ele: number[]; track?: TrackPoint[] }
+/** Distance along the route in metres, then the place. */
+export type TrackPoint = [d: number, lat: number, lon: number];
+/** Elevation in metres, sampled every SPACING metres along the route. Routes saved by older versions have no path. */
+export interface Route { ele: number[]; path?: TrackPoint[] }
 
 export const SPACING = 20;
 const G = 9.81, CRR = 0.004, DRAG = 0.196; // DRAG = ½ · air density · frontal drag area
@@ -42,42 +42,33 @@ export function distances(points: Point[]): number[] {
   });
 }
 
-function between(a: TrackPoint, b: TrackPoint, d: number): [x: number, y: number] {
+function between(a: TrackPoint, b: TrackPoint, d: number): [lat: number, lon: number] {
   const f = b[0] > a[0] ? clamp((d - a[0]) / (b[0] - a[0]), 0, 1) : 0;
   return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
 }
-/** The route's shape for the map, with only as many points as a small map can show, since browsers store little. */
+/** The route's shape for the map, within 3 m but with far fewer points, since browsers store little. */
 export function buildTrack(points: Point[], all = distances(points)): TrackPoint[] {
   const metres = 6371000 * Math.PI / 180, [start] = points;
-  const lats = points.map(p => p.lat), middle = (lats.reduce((a, b) => Math.min(a, b)) + lats.reduce((a, b) => Math.max(a, b))) / 2;
-  const shrink = Math.cos(middle * Math.PI / 180);
-  const full = points.map((p, i): TrackPoint =>
-    [all[i], ((p.lon - start.lon + 540) % 360 - 180) * metres * shrink, (p.lat - start.lat) * metres]);
-  const { width, height } = trackBounds(full), tolerance = Math.max(width, height) / 1000;
+  // Longitudes go on past 180° at the date line, so that the map draws no line around the world.
+  const full = points.map((p, i): TrackPoint => [all[i], p.lat, start.lon + (p.lon - start.lon + 540) % 360 - 180]);
   // Douglas-Peucker, but comparing places at the same distance, so that the rider's position stays right too.
   const keep = new Set([0, full.length - 1]), parts = [[0, full.length - 1]];
   for (let part; (part = parts.pop());) {
     const [from, to] = part;
-    let worst = tolerance, at = 0;
+    let worst = 3, at = 0;
     for (let i = from + 1; i < to; i++) {
-      const [x, y] = between(full[from], full[to], full[i][0]), off = Math.hypot(full[i][1] - x, full[i][2] - y);
+      const [d, lat, lon] = full[i], [a, b] = between(full[from], full[to], d);
+      const off = Math.hypot(lat - a, (lon - b) * Math.cos(lat * Math.PI / 180)) * metres;
       if (off > worst) { worst = off; at = i; }
     }
     if (at) { keep.add(at); parts.push([from, at], [at, to]); }
   }
-  return full.filter((_, i) => keep.has(i)).map(p => p.map(v => Math.round(v)) as TrackPoint);
-}
-export function trackBounds(track: TrackPoint[]) {
-  let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
-  for (const [, x, y] of track) {
-    left = Math.min(left, x); right = Math.max(right, x); bottom = Math.min(bottom, y); top = Math.max(top, y);
-  }
-  return { left, top, width: right - left, height: top - bottom };
+  return full.filter((_, i) => keep.has(i)).map(([d, lat, lon]) => [Math.round(d), +lat.toFixed(5), +lon.toFixed(5)]);
 }
 /** The part of the track up to the given distance, ending at the exact position there. */
-export function trackUntil(track: TrackPoint[], d: number): [x: number, y: number][] {
+export function trackUntil(track: TrackPoint[], d: number): [lat: number, lon: number][] {
   const next = track.findIndex(p => p[0] > d), i = next < 0 ? track.length - 1 : Math.max(1, next);
-  return [...track.slice(0, i).map(([, x, y]): [number, number] => [x, y]), between(track[i - 1], track[i], d)];
+  return [...track.slice(0, i).map(([, lat, lon]): [number, number] => [lat, lon]), between(track[i - 1], track[i], d)];
 }
 
 /** Resamples to even spacing and smooths, since raw elevation steps would feel like walls. */
@@ -102,7 +93,7 @@ export function buildRoute(points: Point[]): Route {
       return sum / (2 * r + 1);
     });
   }
-  return { ele: ele.map(e => Math.round(e * 100) / 100), track: buildTrack(points, all) };
+  return { ele: ele.map(e => Math.round(e * 100) / 100), path: buildTrack(points, all) };
 }
 
 export const routeLength = (r: Route) => (r.ele.length - 1) * SPACING;
