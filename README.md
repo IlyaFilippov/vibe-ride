@@ -3,7 +3,7 @@
 Indoor cycling in the browser. Vibe Ride connects to a smart trainer over Bluetooth and runs structured workouts or real climbs on it.
 
 - **Workouts** are plain text, such as `5x (3m 110%, 2m 55%)`. You can also import `.zwo` files.
-- **Routes** come from `.gpx` files or a list of places. The trainer follows the slope, with virtual gears. The Sella Ronda in the Dolomites is included.
+- **Routes** come from `.gpx` files or a list of places. The trainer follows the slope, with virtual gears, and a simple map shows where you are. The Sella Ronda in the Dolomites is included.
 - **Devices:** a smart trainer, a power sensor such as power pedals, a heart rate sensor, and a Zwift Click for shifting.
 - **History** is saved on your computer. Export rides as `.fit` or `.tcx`, or upload them to [Intervals.icu](https://intervals.icu).
 

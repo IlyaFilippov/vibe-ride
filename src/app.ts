@@ -4,7 +4,7 @@ import { drawCharts, gridLines, linePath, powerWindow, slopeColor, smooth, zoneC
 import { drawPicture } from './picture.ts';
 import { burned, History, intervals, isDue, rideFile, type Account, type Kind, type RideFile, type Summary } from './history.ts';
 import { Trainer, PowerSensor, Shifter, HeartSensor, simulated } from './devices.ts';
-import { altitudeAt, ascent, buildRoute, COG, GEARS, parseGPX, routeLength, RouteRide, slopeAt, trainerSlope, WHEEL, type Point, type Route } from './route.ts';
+import { altitudeAt, ascent, buildRoute, COG, GEARS, parseGPX, routeLength, RouteRide, slopeAt, trackBounds, trackUntil, trainerSlope, WHEEL, type Point, type Route, type TrackPoint } from './route.ts';
 import { addElevation, planRoute } from './routing.ts';
 import './style.css';
 
@@ -16,6 +16,7 @@ interface Ride {
   last: number; sent: number | null; sentAt: number; recordedAt: number;
   samples: Sample[]; trace: [number, number][]; heartTrace: [number, number | null][]; recent: number[];
   startAt: number;
+  moveOnMap?: (distance: number) => void;
   y: (watts: number) => number; line: SVGElement; now: SVGElement;
 }
 
@@ -93,6 +94,21 @@ function drawRoute(el: SVGSVGElement, route: Route) {
     const fill = slopeColor((hb - ha) / (b - a)); // the stroke hides seams between slices
     return svg('polygon', { points: `${a},100 ${a},${y(ha)} ${b},${y(hb)} ${b},100`, fill, stroke: fill, 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' });
   }));
+}
+/** Draws the route with north up and returns a function that moves the rider. */
+function drawMap(el: SVGSVGElement, track: TrackPoint[]) {
+  const { left, top, width, height } = trackBounds(track), pad = Math.max(width, height) * 0.07;
+  const path = (points: number[][]) => 'M' + points.map(([x, y]) => `${x.toFixed(1)} ${(-y).toFixed(1)}`).join('L');
+  const dot = (p: number[]) => path([p, p]); // a line without length shows as a round dot of the same size at any scale
+  const way = track.map(([, x, y]) => [x, y]);
+  const done = svg('path', { class: 'done' }), halo = svg('path', { class: 'halo' }), here = svg('path', { class: 'here' });
+  el.setAttribute('viewBox', `${left - pad} ${-top - pad} ${width + 2 * pad} ${height + 2 * pad}`);
+  el.replaceChildren(svg('path', { class: 'way', d: path(way) }), done,
+    svg('path', { class: 'end', d: dot(way[0]) }), svg('path', { class: 'end', d: dot(way.at(-1)!) }), halo, here);
+  return (distance: number) => {
+    const ridden = trackUntil(track, distance), at = dot(ridden.at(-1)!);
+    done.setAttribute('d', path(ridden)); halo.setAttribute('d', at); here.setAttribute('d', at);
+  };
 }
 const km = (m: number) => `${(m / 1000).toFixed(1)} km`;
 const percent = (s: number) => (s * 100).toFixed(1).replace('-', '−').replace('−0.0', '0.0');
@@ -223,11 +239,13 @@ function renderEditor() {
   badge('kind', kindOf(current)); $('kindHelp').textContent = HELP[kindOf(current)];
   $('start').textContent = `Start ${kindOf(current)}`;
   $('routeOptions').hidden = !route;
+  $('previewMap').toggleAttribute('hidden', !route?.track); $('noMap').hidden = !!route?.track;
   $('text').hidden = $('error').hidden = document.querySelector<HTMLElement>('.help')!.hidden = !!route;
   button('start').disabled = trainer.status !== 'on';
   $('start').title = trainer.status === 'on' ? '' : 'Connect the trainer first';
   if (route) {
     drawRoute(graph('preview'), route);
+    if (route.track) drawMap(graph('previewMap'), route.track)((+input('startAt').value || 0) * 1000);
     let steepest = 0;
     for (let d = 0; d < routeLength(route); d += 50) steepest = Math.max(steepest, slopeAt(route, d, 100));
     $('summary').textContent = `${km(routeLength(route))} · ${Math.round(ascent(route))} m of climbing · steepest 100 m: ${percent(steepest)}%`;
@@ -289,6 +307,7 @@ $('ftp').onchange = () => {
   input('ftp').value = String(settings.ftp);
   save('settings', settings); renderEditor();
 };
+$('startAt').oninput = renderEditor;
 for (const [id, key] of [['mass', 'mass'], ['ring', 'ring']] as const) {
   const el = input(id);
   el.value = String(settings[key]);
@@ -335,12 +354,14 @@ $('start').onclick = () => {
     name: current.name || 'Untitled', ftp: settings.ftp,
     engine: route ? new RouteRide(route, settings.mass, (+input('startAt').value || 0) * 1000) : new Engine(steps, settings.ftp), match: new PowerMatch(), paused: false,
     last: performance.now(), sent: null, sentAt: 0, samples: [], trace: [], heartTrace: [], recent: [], recordedAt: 0, startAt: 0,
+    moveOnMap: route?.track && drawMap(graph('map'), route.track),
     y: route ? (drawRoute(graph('graph'), route), () => 0) : drawWorkout(graph('graph'), steps, settings.ftp),
     line: svg('polyline', { class: 'actual' }),
     now: svg('line', { class: 'now', y1: 0, y2: 100 }),
   };
   if (ride.engine instanceof RouteRide) ride.startAt = ride.engine.distance;
   $('graph').append(ride.line, ride.now);
+  $('mapBox').hidden = !ride.moveOnMap;
   $('powerChart').hidden = $('heartChart').hidden = true;
   $('heartTitle').textContent = route ? 'Heart rate since the start, bpm' : 'Heart rate, bpm';
   $('rideName').textContent = current.name; badge('nowKind', kindOf(current));
@@ -426,6 +447,7 @@ function renderRide(ride: Ride, power: number | null, cadence: number | null) {
       : `${(engine.speed * 3.6).toFixed(1)} km/h · next ${Math.round(ahead)} m average ${percent(slopeAt(engine.route, engine.distance + ahead / 2, ahead))}%`;
     $('clock').textContent = `${km(engine.distance)} of ${km(engine.length)} · ${Math.round(engine.altitude)} m altitude · ${time(ride.samples.length)}`;
     ride.now.setAttribute('x1', String(engine.distance)); ride.now.setAttribute('x2', String(engine.distance));
+    ride.moveOnMap?.(engine.distance);
     return;
   }
   const p = engine.position;
